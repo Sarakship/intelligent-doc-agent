@@ -14,8 +14,8 @@ From the project root, run:
 cd backend
 python3.12 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
-cp .env.example .env
-# Set GEMINI_API_KEY in .env to enable AI analysis and chat.
+touch .env
+# Add GEMINI_API_KEY=your_key to .env to enable AI analysis and chat.
 .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8001
 ```
 
