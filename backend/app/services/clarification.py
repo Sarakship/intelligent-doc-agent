@@ -115,7 +115,9 @@ def assess_request(client, context: dict) -> RequestAssessment:
     try:
         assessment = RequestAssessment.model_validate_json(response.text or "")
     except ValidationError:
-        return RequestAssessment(decision="clarify", question=GENERAL_QUESTION)
-    if not assessment.question.strip() or (assessment.decision == "clarify" and not assessment.question.strip().endswith("?")):
-        return RequestAssessment(decision="clarify", question=GENERAL_QUESTION)
-    return assessment
+        assessment = None
+    if assessment is not None:
+        question = assessment.question.strip()
+        if question and (assessment.decision == "proceed" or question.endswith("?")):
+            return assessment
+    return RequestAssessment(decision="clarify", question=GENERAL_QUESTION)

@@ -136,11 +136,13 @@ def process_upload(upload: UploadFile) -> DocumentSummary:
     try:
         contents = read_upload(upload, summary)
         sections = extract_sections(file_type, contents)
-    except DocumentError as error:
-        return save_failed_upload(summary, str(error))
-    except Exception:
-        logger.debug("Could not parse upload %s", summary.id, exc_info=True)
-        return save_failed_upload(summary, f"This {file_type.upper()} could not be read. It may be damaged.")
+    except Exception as error:
+        if isinstance(error, DocumentError):
+            message = str(error)
+        else:
+            logger.debug("Could not parse upload %s", summary.id, exc_info=True)
+            message = f"This {file_type.upper()} could not be read. It may be damaged."
+        return save_failed_upload(summary, message)
 
     path = database.UPLOAD_DIR / f"{summary.id}.{file_type}"
     try:

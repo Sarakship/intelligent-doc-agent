@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
 import { ArrowUp, LoaderCircle, MessageCircle, RotateCw, X } from 'lucide-react'
 import { request } from '../../lib/api'
 import { ChatAnswer } from './ChatAnswer'
@@ -15,12 +14,12 @@ export function Chat({ open, documentIds, onClose, onSource }: {
   const [turns, setTurns] = useState<Turn[]>([])
   const [question, setQuestion] = useState('')
   const [loading, setLoading] = useState(true)
-  const [restarting, setRestarting] = useState(false)
-  const [sending, setSending] = useState(false)
+  const [action, setAction] = useState<'send' | 'restart'>()
   const [error, setError] = useState('')
   const conversation = useRef<HTMLDivElement>(null)
   const available = new Set(documentIds)
-  const busy = loading || sending || restarting
+  const sending = action === 'send'
+  const busy = loading || action !== undefined
 
   useEffect(() => {
     const controller = new AbortController()
@@ -42,37 +41,27 @@ export function Chat({ open, documentIds, onClose, onSource }: {
     if (open && conversation.current) conversation.current.scrollTop = conversation.current.scrollHeight
   }, [open, turns, sending])
 
-  async function restartChat() {
-    setRestarting(true)
+  async function updateChat(nextAction: 'send' | 'restart') {
+    if (busy || (nextAction === 'send' && !question.trim())) return
+    setAction(nextAction)
     setError('')
     try {
-      await request<void>('/api/chat/restart', { method: 'POST' })
-      setTurns([])
+      if (nextAction === 'restart') {
+        await request<void>('/api/chat/restart', { method: 'POST' })
+        setTurns([])
+      } else {
+        const turn = await request<Turn>('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ question }),
+        })
+        setTurns((previous) => [...previous.slice(-29), turn])
+      }
       setQuestion('')
     } catch (failure) {
       setError((failure as Error).message)
     } finally {
-      setRestarting(false)
-    }
-  }
-
-  async function send(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (busy || !question.trim()) return
-    setSending(true)
-    setError('')
-    try {
-      const turn = await request<Turn>('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question }),
-      })
-      setTurns((previous) => [...previous.slice(-29), turn])
-      setQuestion('')
-    } catch (failure) {
-      setError((failure as Error).message)
-    } finally {
-      setSending(false)
+      setAction(undefined)
     }
   }
 
@@ -86,8 +75,8 @@ export function Chat({ open, documentIds, onClose, onSource }: {
             Clear chat
           </button>
           <button className="button button--subtle" type="button" disabled={busy}
-            title="Start a new conversation" onClick={() => void restartChat()}>
-            <RotateCw size={15} aria-hidden="true" /> {restarting ? 'Restarting…' : 'Restart chat'}
+            title="Start a new conversation" onClick={() => void updateChat('restart')}>
+            <RotateCw size={15} aria-hidden="true" /> {action === 'restart' ? 'Restarting…' : 'Restart chat'}
           </button>
           <button className="button button--icon" type="button" aria-label="Close chat" onClick={onClose}><X size={20} /></button>
         </div>
@@ -115,7 +104,10 @@ export function Chat({ open, documentIds, onClose, onSource }: {
           </p>
         </div>}
       </div>
-      <form className="chat__form" onSubmit={(event) => void send(event)}>
+      <form className="chat__form" onSubmit={(event) => {
+        event.preventDefault()
+        void updateChat('send')
+      }}>
         <div className="chat__composer">
           <label className="sr-only" htmlFor="chat-question">Question</label>
           <textarea id="chat-question" value={sending ? '' : question} onChange={(event) => setQuestion(event.target.value)}

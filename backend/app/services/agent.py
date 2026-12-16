@@ -315,23 +315,24 @@ def run_agent(connect, database_path, api_key, question, document_ids, history) 
         if len(customers) > 1 and not any(name.casefold() in question.casefold() for name in customers):
             return clarification_answer("Which customer do you mean? Customers on file include " + ", ".join(sorted(customers)[:8]) + ".")
     if previous and previous.get("needs_clarification"):
-        party_records = [r for r in records if entity_matches(question.strip(" .?!"), r)]
+        prior_category = requested_category(previous["question"])
+        party = question.strip(" .?!")
+        party_records = [
+            record for record in records
+            if (not prior_category or record.analysis.category == prior_category) and entity_matches(party, record)
+        ]
         if party_records:
             resolved = f"{previous['question']} The referenced party is {question}."
-            prior_category = requested_category(previous["question"])
-            if prior_category:
-                party_records = [r for r in party_records if r.analysis.category == prior_category]
-            if party_records:
-                ids = {r.id for r in party_records}
-                tools = DocumentTools(connect, database_path, party_records, ids)
-                tools.validation_records = records
-                with gemini_client(api_key, timeout_ms=20_000) as client:
-                    field_answer = party_field_lookup(client, previous["question"], party_records, tools)
-                    if field_answer:
-                        return field_answer
-                    reply = generate_reply(client, {"question": resolved, "recent_turns": [],
-                        "matching_filenames": [record.filename for record in party_records]}, tools)
-                return tools.answer(reply or "I couldn’t complete the lookup.")
+            ids = {record.id for record in party_records}
+            tools = DocumentTools(connect, database_path, party_records, ids)
+            tools.validation_records = records
+            with gemini_client(api_key, timeout_ms=20_000) as client:
+                field_answer = party_field_lookup(client, previous["question"], party_records, tools)
+                if field_answer:
+                    return field_answer
+                reply = generate_reply(client, {"question": resolved, "recent_turns": [],
+                    "matching_filenames": [record.filename for record in party_records]}, tools)
+            return tools.answer(reply or "I couldn’t complete the lookup.")
     simple_inventory = re.fullmatch(
         r"(?:summari[sz]e|list|show)(?: me)? (?:only )?(?:(?:all|the|every|uploaded) )*"
         r"(?:documents?|files?|contracts|invoices|policies|purchase orders)[?.!]?", question, re.I,
@@ -371,14 +372,12 @@ def run_agent(connect, database_path, api_key, question, document_ids, history) 
         mode = assessment.library_mode if "library_mode" in assessment.model_fields_set else mode
         matching = [r for r in records if not category or r.analysis.category == category]
         entity = assessment.entity
-        if entity and named_documents(entity, matching):
+        if entity and (entity.casefold() not in resolved.casefold() or named_documents(entity, matching)):
             entity = None
-        if entity and entity.casefold() in resolved.casefold():
+        if entity:
             matching = [r for r in matching if entity_matches(entity, r)]
             if not matching:
                 return tools.answer(f'No saved party or entity matches “{entity}” in the requested documents.')
-        else:
-            entity = None
         named = named_documents(resolved, matching)
         if named:
             matching = named

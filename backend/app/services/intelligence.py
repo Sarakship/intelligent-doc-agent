@@ -1,7 +1,5 @@
 """The small, replaceable AI boundary for document classification and extraction."""
 
-import json
-
 from pydantic import ValidationError
 
 from ..schemas.extraction import (
@@ -57,10 +55,9 @@ DOCUMENT TEXT:
                 response_schema=extraction_schema(category),
             ),
         )
-    raw = response.text or ""
     try:
-        result = ExtractionResult.model_validate(json.loads(raw))
-    except (json.JSONDecodeError, ValidationError) as error:
+        result = ExtractionResult.model_validate_json(response.text or "")
+    except ValidationError as error:
         raise ValueError("Gemini returned an invalid extraction response") from error
     if category is not None:
         if result.category != category:

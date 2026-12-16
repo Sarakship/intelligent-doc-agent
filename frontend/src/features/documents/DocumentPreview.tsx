@@ -84,11 +84,17 @@ export function DocumentPreview({ item, review, startInFindings, onClose, onUpda
     return () => controller.abort()
   }, [item.id, item.status])
 
-  async function analyze(category?: string) {
-    setBusy('analysis')
+  async function updateDocument(action: 'analysis' | 'delete', category?: string) {
+    if (action === 'delete' && !window.confirm(`Delete “${item.filename}”?`)) return
+    setBusy(action)
     setError('')
     try {
       const endpoint = `/api/documents/${encodeURIComponent(item.id)}`
+      if (action === 'delete') {
+        await request<void>(endpoint, { method: 'DELETE' })
+        onDeleted(item.id)
+        return
+      }
       const updated = category
         ? await request<DocumentDetail>(`${endpoint}/category`, {
           method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ category }),
@@ -97,20 +103,6 @@ export function DocumentPreview({ item, review, startInFindings, onClose, onUpda
       setDetail(updated)
       setDraftCategory(undefined)
       onUpdated(updated)
-    } catch (failure) {
-      setError((failure as Error).message)
-    } finally {
-      setBusy(undefined)
-    }
-  }
-
-  async function remove() {
-    if (!window.confirm(`Delete “${item.filename}”?`)) return
-    setBusy('delete')
-    setError('')
-    try {
-      await request<void>(`/api/documents/${encodeURIComponent(item.id)}`, { method: 'DELETE' })
-      onDeleted(item.id)
     } catch (failure) {
       setError((failure as Error).message)
     } finally {
@@ -146,7 +138,8 @@ export function DocumentPreview({ item, review, startInFindings, onClose, onUpda
             onClick={() => { setTab('analysis'); setDraftCategory(intelligence.category); setError('') }}>
             <Pencil size={15} aria-hidden="true" /> Edit category
           </button>}
-          <button className="button button--delete" type="button" disabled={Boolean(busy)} onClick={() => void remove()}>
+          <button className="button button--delete" type="button" disabled={Boolean(busy)}
+            onClick={() => void updateDocument('delete')}>
             <Trash2 size={15} aria-hidden="true" /> {busy === 'delete' ? 'Deleting…' : 'Delete document'}
           </button>
         </div>
@@ -166,7 +159,7 @@ export function DocumentPreview({ item, review, startInFindings, onClose, onUpda
               {tab === 'analysis' && detail && <>
                 {draftCategory !== undefined && <form className="category-editor" onSubmit={(event) => {
                   event.preventDefault()
-                  void analyze(draftCategory)
+                  void updateDocument('analysis', draftCategory)
                 }}>
                   <label htmlFor="category">Document category</label>
                   <select ref={categorySelect} id="category" value={draftCategory} disabled={Boolean(busy)} onChange={(event) => setDraftCategory(event.target.value)}>
@@ -183,7 +176,7 @@ export function DocumentPreview({ item, review, startInFindings, onClose, onUpda
                       <div className="analysis-card__header">
                         <h3 id="analysis-summary">Summary</h3>
                         <button className="button button--subtle" type="button" disabled={Boolean(busy)}
-                          onClick={() => void analyze()}>
+                          onClick={() => void updateDocument('analysis')}>
                           <RotateCw size={15} aria-hidden="true" /> {busy === 'analysis' ? 'Analyzing…' : 'Re-run analysis'}
                         </button>
                       </div>
@@ -207,7 +200,8 @@ export function DocumentPreview({ item, review, startInFindings, onClose, onUpda
                   </section>}
                 </> : <>
                   <p>{detail.ai_status === 'failed' ? 'Analysis failed. Try again to extract a summary and fields.' : 'Analyze this document to extract its summary and fields.'}</p>
-                  <button className="button button--primary analysis-retry" type="button" disabled={Boolean(busy)} onClick={() => void analyze()}>
+                  <button className="button button--primary analysis-retry" type="button" disabled={Boolean(busy)}
+                    onClick={() => void updateDocument('analysis')}>
                     {busy === 'analysis' ? 'Analyzing…' : detail.ai_status === 'failed' ? 'Retry analysis' : 'Analyze document'}
                   </button>
                 </>}
