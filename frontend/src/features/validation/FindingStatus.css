@@ -1,0 +1,4 @@
+.finding-status { padding: 2px 8px; border-radius: 20px; background: var(--surface-hover); color: var(--muted); font-weight: 700; }
+.finding-status--policy_violation, .finding-status--verified_discrepancy { background: var(--danger-tint); color: var(--danger-text); }
+.finding-status--potential_risk { background: var(--amber-tint); color: var(--amber-text); }
+.finding-status--passed { background: var(--accent-tint); color: var(--accent-deep); }

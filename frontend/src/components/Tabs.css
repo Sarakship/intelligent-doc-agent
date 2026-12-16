@@ -1,0 +1,5 @@
+.library-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 13px 0 16px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.library-tabs button { display: inline-flex; align-items: center; gap: 6px; padding: 7px 11px; background: transparent; color: var(--muted); border: 1px solid transparent; border-radius: 999px; font-size: .8rem; white-space: nowrap; }
+.library-tabs button:hover { background: var(--accent-tint); }
+.library-tabs button[aria-selected='true'] { background: var(--accent-tint); color: var(--accent-deep); border-color: var(--accent-hover); font-weight: 750; }
+.library-tabs button[aria-selected='true'] .count { background: var(--accent-hover); color: var(--accent-deep); }

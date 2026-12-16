@@ -1,0 +1,41 @@
+:root {
+  --eggshell: #f5f0e6;
+  --surface: #fffdf8;
+  --surface-soft: #faf6ee;
+  --surface-hover: #f2eee4;
+  --text: #233931;
+  --muted: #53625a;
+  --border: #ded8cb;
+  --divider: #ece5d9;
+  --accent: #216557;
+  --accent-deep: #184d43;
+  --accent-tint: #e4eee7;
+  --accent-hover: #d5e6da;
+  --focus: #337b69;
+  --focus-halo: #d1e4d9;
+  --clay-tint: #f4e6d9;
+  --clay-text: #784731;
+  --amber-tint: #f7ecd5;
+  --amber-text: #75531b;
+  --danger-tint: #fae9e4;
+  --danger-text: #913b2f;
+  --shadow-panel: 0 1px 2px #3426160a, 0 9px 25px #3426160a;
+  --shadow-button: 0 1px 2px #153d3026, 0 4px 9px #153d3021;
+  --shadow-dialog: 0 24px 72px #241d183b, 0 4px 16px #241d1820;
+
+  font-family: 'Avenir Next', Avenir, system-ui, sans-serif;
+  color: var(--text);
+  background: var(--eggshell);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  line-height: 1.5;
+  font-weight: 500;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; }
+button { font: inherit; cursor: pointer; }
+button:disabled { cursor: default; opacity: .6; }
+:is(button, a, select):focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+h1, h2, h3, h4, p { margin: 0; }
