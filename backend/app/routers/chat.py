@@ -13,7 +13,8 @@ from ..storage.database import connect
 
 
 router = APIRouter(prefix="/chat", tags=["chat"])
-logger = logging.getLogger(__name__)
+# Use Uvicorn's logger so tool usage appears at the default server log level.
+logger = logging.getLogger("uvicorn.error").getChild("chat")
 
 
 class ChatRequest(BaseModel):
@@ -145,4 +146,5 @@ def send_chat_message(request: ChatRequest) -> ChatTurn:
             "INSERT INTO chat_turns (question, answer_json, scope_json, session_id) VALUES (?, ?, ?, ?)",
             (request.question, answer.model_dump_json(), json.dumps(document_ids), session_id),
         ).lastrowid
+    logger.info("Chat turn %s tools used: %s", turn_id, ", ".join(answer.tools) or "none")
     return ChatTurn(id=turn_id, question=request.question, answer=answer, document_ids=document_ids)
