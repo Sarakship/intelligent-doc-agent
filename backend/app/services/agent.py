@@ -7,13 +7,13 @@ from contextlib import closing
 from sqlite3 import Connection, Row
 
 from google.genai import types
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ..schemas.extraction import CATEGORY_FIELDS, Category, Record
 from ..storage.database import analyzed_records, load_sections
 from .clarification import ambiguous_document_question, assess_request, clearly_incomplete_question
+from .document_requests import PendingDocumentRequest, named_documents, resolve_document_request
 from .gemini import gemini_client, gemini_generation_config, gemini_model
-from .invoice_requests import named_documents, resolve_invoice_request
 from .library_review import (
     LibraryMode, collect_library_entries, collect_library_findings, library_coverage, library_mode_for,
     missing_library_findings, requested_category, synthesize_library,
@@ -21,7 +21,7 @@ from .library_review import (
 from .parsing import Section
 from .relationships import relationship_answer
 from .search import index_missing_documents, search
-from .validation import Citation, Finding, validate_contract_approval, validate_invoice
+from .validation import Citation, Finding, cannot_validate, validate_contract_approval, validate_invoice
 
 
 class Answer(BaseModel):
@@ -30,6 +30,7 @@ class Answer(BaseModel):
     findings: list[Finding]
     tools: list[str]
     needs_clarification: bool = False
+    pending_document_request: PendingDocumentRequest | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 INSTRUCTIONS = """
@@ -128,19 +129,33 @@ class DocumentTools:
         with closing(self.connect()) as connection:
             return load_sections(connection, document_id)
 
-    def validate_documents(self, query: str, *, include_policy: bool = True) -> dict:
+    def _validate_contract(self, query: str) -> list[Finding]:
         contracts = [record for record in self.records if record.analysis.category == "contract" and record.matches(query)]
-        if len(contracts) > 1:
-            checked = [Finding(
-                check="Contract selection", status="cannot_validate", message="More than one contract matched.",
-                review_action="Please check the exact filename of the contract you want to review.",
+        if len(contracts) != 1:
+            message = "More than one contract matched." if contracts else "No contract matched."
+            return [cannot_validate(
+                "Contract selection", message, "Please check the exact filename of the contract you want to review.",
             )]
-        elif contracts:
-            contract = contracts[0]
-            finding = validate_contract_approval(contract, self.validation_records, self.read_sections, self.cite_record)
-            checked = [finding.model_copy(update={"reviewed_document": contract.filename, "reviewed_document_id": contract.id})]
-        else:
-            checked = validate_invoice(query, self.validation_records, self.read_sections, self.cite_record, include_policy=include_policy)
+        contract = contracts[0]
+        finding = validate_contract_approval(contract, self.validation_records, self.read_sections, self.cite_record)
+        return [finding.model_copy(update={"reviewed_document": contract.filename, "reviewed_document_id": contract.id})]
+
+    def validate_documents(self, query: str, *, category: Category | None = None, include_policy: bool = True) -> dict:
+        validators = {
+            "contract": self._validate_contract,
+            "invoice": lambda reference: validate_invoice(
+                reference, self.validation_records, self.read_sections, self.cite_record, include_policy=include_policy,
+            ),
+        }
+        if category is None:
+            category = next((kind for kind in validators if kind != "invoice" and any(
+                record.analysis.category == kind and record.matches(query) for record in self.records
+            )), "invoice")
+        validator = validators.get(category)
+        checked = validator(query) if validator else [cannot_validate(
+            "Document validation", "No validation rule is available for this document type.",
+            "Please review the original document.",
+        )]
         for finding in checked:
             if finding not in self.findings:
                 self.findings.append(finding)
@@ -206,8 +221,9 @@ def generate_reply(client, context: dict, tools: DocumentTools) -> str:
     return ""
 
 
-def clarification_answer(question: str) -> Answer:
-    return Answer(text=question, sources=[], findings=[], tools=[], needs_clarification=True)
+def clarification_answer(question: str, pending: PendingDocumentRequest | None = None) -> Answer:
+    return Answer(text=question, sources=[], findings=[], tools=[], needs_clarification=True,
+                  pending_document_request=pending)
 
 
 def review_library(
@@ -390,13 +406,16 @@ def _answer_common_request(
         with gemini_client(api_key, timeout_ms=20_000) as client:
             return review_library(client, question, uploaded, tools, mode, category)
 
-    request = resolve_invoice_request(question, tools.records, previous)
-    if request.clarification:
-        return clarification_answer(request.clarification)
-    if request.invoice_id:
-        tools.used_tools.append("validate_documents")
-        tools.validate_documents(request.invoice_id, include_policy=request.include_policy)
-        return tools.answer(summarize_findings(tools.findings))
+    request = resolve_document_request(question, tools.records, previous)
+    if request is not None:
+        if request.clarification:
+            return clarification_answer(request.clarification, request.pending)
+        if request.document_id:
+            tools.used_tools.append("validate_documents")
+            tools.validate_documents(
+                request.document_id, category=request.category, include_policy=request.action == "validate",
+            )
+            return tools.answer(summarize_findings(tools.findings))
 
     ambiguity = ambiguous_document_question(question, tools.records, previous)
     return clarification_answer(ambiguity) if ambiguity else None
@@ -426,7 +445,8 @@ def _answer_with_gemini(
     question: str, previous: dict | None, uploaded: list[Row], tools: DocumentTools, api_key: str,
     *, mode: LibraryMode | None, category: Category | None,
 ) -> Answer:
-    context = {"question": question, "recent_turns": [previous] if previous else []}
+    recent = [{key: value for key, value in previous.items() if key != "pending_document_request"}] if previous else []
+    context = {"question": question, "recent_turns": recent}
     with gemini_client(api_key, timeout_ms=20_000) as client:
         assessment = assess_request(client, context)
         if assessment.decision == "clarify":

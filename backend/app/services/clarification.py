@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from ..schemas.extraction import Category, Record
 from .gemini import gemini_generation_config, gemini_model
-from .invoice_requests import named_documents
+from .document_requests import named_documents
 from .library_review import LibraryMode
 
 

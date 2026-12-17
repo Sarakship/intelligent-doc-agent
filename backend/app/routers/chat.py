@@ -50,6 +50,8 @@ def turn_context(row) -> dict:
     context = {"question": row["question"], "answer": answer["text"][:1500]}
     if answer.get("needs_clarification"):
         context["needs_clarification"] = True
+        if pending := answer.get("pending_document_request"):
+            context["pending_document_request"] = pending
     return context
 
 

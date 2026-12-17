@@ -6,7 +6,7 @@ import re
 from pydantic import BaseModel
 
 from ..schemas.extraction import Record
-from .invoice_requests import named_documents
+from .document_requests import named_documents
 from .gemini import gemini_generation_config, gemini_model
 
 
